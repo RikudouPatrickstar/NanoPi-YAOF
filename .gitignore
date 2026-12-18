@@ -1,0 +1,20 @@
+# 构建产物与临时目录
+/upstream/
+/artifact/
+/.cache/
+/build_*/
+*.img.gz
+*.sha256
+*.sha256sum
+*.tar.zst
+*.tar.gz
+*.zip
+
+# 本地临时文件
+/startup-backup-*/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

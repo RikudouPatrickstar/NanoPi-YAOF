@@ -1,0 +1,23 @@
+# 需要从上游 YAOF 软件包清单中移除的组件匹配规则
+# 每行一个扩展正则表达式（不区分大小写），空行和以 # 开头的行会被忽略。
+# 说明：
+#   homeproxy    HomeProxy 代理
+#   daeuniverse  Honk / dae 相关 LuCI 应用与翻译
+#   dae          dae 主程序及相关包
+#   honk         Honk 相关包
+#   wireguard    WireGuard 协议、内核模块及二维码工具
+#   qrencode     WireGuard 配置二维码依赖
+#   zerotier     ZeroTier 组网
+#   ddns         动态域名解析
+#   upnp         UPnP 端口映射
+#   3cat         3cat 相关组件
+homeproxy
+daeuniverse
+(^|[-_])dae([-_]|$)
+honk
+wireguard
+qrencode
+zerotier
+ddns
+upnp
+3cat
