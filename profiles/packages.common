@@ -52,6 +52,9 @@ dos2unix
 
 # 系统与文件系统
 ethtool
+htop
+tree
+unzip
 kmod-fs-f2fs
 kmod-tcp-bbr
 zram-swap

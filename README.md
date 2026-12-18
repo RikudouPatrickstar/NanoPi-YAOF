@@ -29,7 +29,7 @@
   - Samba4 文件共享、网络唤醒（WOL）、frpc 内网穿透
   - 分区扩容、USB 网络共享（RNDIS / CDC-Ether / usbmuxd）
   - BBR / zram、PWM 风扇驱动
-  - 默认集成 `vim-fuller` 与 `dos2unix`
+  - 默认集成 `vim-fuller`、`dos2unix`、`htop`、`tree`、`unzip`
 - 固件文件名前缀改为 `NanoPi-YAOF`，便于与上游 YAOF 固件区分。
 - 固件默认管理地址为 `192.168.24.1`，默认关闭 IPv6。
 
