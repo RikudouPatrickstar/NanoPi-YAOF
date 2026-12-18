@@ -1,0 +1,111 @@
+#!/bin/sh
+# NanoPi-YAOF 首次开机默认设置
+# 说明：本文件会随 ImageBuilder 的 FILES 覆盖到固件中，由 /etc/uci-defaults 在首次开机时执行。
+
+# Vantage 主题
+uci set luci.main.mediaurlbase='/luci-static/vantage'
+uci set luci.main.lang=auto
+uci commit luci
+
+# 自动挂载
+uci set fstab.@global[0].anon_mount=1
+uci commit fstab
+
+# 时区与 NTP
+uci set system.@system[0].timezone='CST-8'
+uci set system.@system[0].zonename='Asia/Shanghai'
+uci set system.@system[0].zram_comp_algo='lzo-rle'
+uci del system.ntp.server
+uci add_list system.ntp.server='ntp.aliyun.com'
+uci add_list system.ntp.server='cn.ntp.org.cn'
+uci add_list system.ntp.server='ntp.ntsc.ac.cn'
+uci commit system
+
+# Dropbear 仅监听 LAN
+uci set dropbear.@dropbear[0].Interface='lan'
+uci commit dropbear
+
+# 软件源替换为国内镜像
+sed -i 's,https\?://downloads.openwrt.org,https://mirrors.cernet.edu.cn/openwrt,g' /etc/apk/repositories.d/distfeeds.list 2>/dev/null
+sed -i 's,https\?://downloads.openwrt.org,https://mirrors.cernet.edu.cn/openwrt,g' /etc/opkg/distfeeds.conf 2>/dev/null
+
+# 软件包管理器允许安装未签名软件包
+[ -f /usr/libexec/package-manager-call ] && sed -i 's/action="add"/action="add --allow-untrusted"/g' /usr/libexec/package-manager-call
+
+# uhttpd 设置
+uci set uhttpd.main.rfc1918_filter=0
+uci set uhttpd.main.redirect_https=0
+uci set uhttpd.main.http_keepalive=0
+uci set uhttpd.main.tcp_keepalive=0
+uci set uhttpd.main.script_timeout=65535
+uci set uhttpd.main.script_network_timeout=65535
+uci commit uhttpd
+
+# 防火墙设置
+uci set firewall.@defaults[0].input='ACCEPT'
+uci set firewall.@defaults[0].synflood_protect='0'
+uci set firewall.@defaults[0].flow_offloading='1'
+uci set firewall.@defaults[0].disable_ipv6='1'
+uci commit firewall
+
+# 数据包分流
+uci set network.globals.packet_steering='2'
+uci set network.globals.steering_flows='128'
+uci delete network.globals.ula_prefix 2>/dev/null
+uci commit network
+
+# 默认关闭 IPv6
+for iface in lan wan; do
+    uci -q get network.$iface >/dev/null 2>&1 && uci set network.$iface.ipv6='0'
+done
+uci -q delete network.wan6 2>/dev/null
+uci commit network
+
+# dnsmasq 设置（关闭 IPv6）
+uci del dhcp.lan.ra 2>/dev/null
+uci del dhcp.lan.dhcpv6 2>/dev/null
+uci del dhcp.lan.ndp 2>/dev/null
+uci del dhcp.lan.ra_flags 2>/dev/null
+uci del dhcp.lan.dns_service 2>/dev/null
+uci set dhcp.lan.leasetime='12h'
+uci set dhcp.lan.ra='disabled'
+uci set dhcp.lan.dhcpv6='disabled'
+uci set dhcp.lan.ndp='disabled'
+uci set dhcp.@dnsmasq[0].rebind_protection='0'
+uci set dhcp.@dnsmasq[0].allservers='1'
+uci commit dhcp
+[ -f /etc/dnsmasq.conf ] && sed -i '/log-facility/d' /etc/dnsmasq.conf && echo "log-facility=/dev/null" >> /etc/dnsmasq.conf
+
+# rpcd 超时时间
+[ "$(uci -q get rpcd.@rpcd[0].timeout)" -lt 60 ] 2>/dev/null && uci set rpcd.@rpcd[0].timeout='60' && uci commit rpcd
+
+# 保留 Nikki 配置
+for dir in /etc/nikki/; do
+    [ -d "$dir" ] && ! grep -qxF "$dir" /etc/sysupgrade.conf 2>/dev/null && echo "$dir" >> /etc/sysupgrade.conf
+done
+
+# Bandix 日志级别
+[ -f /etc/config/bandix ] && uci set bandix.general.log_level='error' && uci commit bandix
+
+# 常用命令软链接
+[ ! -f /usr/bin/ip ] && [ -f /sbin/ip ] && ln -sf /sbin/ip /usr/bin/ip
+[ ! -f /usr/bin/wget-ssl ] && [ -f /usr/bin/wget ] && ln -sf /usr/bin/wget /usr/bin/wget-ssl
+
+# 清理 LuCI 缓存
+rm -rf /tmp/luci-modulecache /tmp/luci-indexcache 2>/dev/null
+
+# 关闭 CPU 漏洞缓解（仅在引导配置存在时追加）
+reboot_needed=0
+for f in /boot/grub/grub.cfg /boot/efi/boot/grub/grub.cfg /boot/extlinux/extlinux.conf /boot/cmdline.txt; do
+    [ -f "$f" ] || continue
+    grep -qw "mitigations=off" "$f" 2>/dev/null && continue
+    sed -i '/^[[:space:]]*linux/ s/$/ mitigations=off/' "$f" 2>/dev/null
+    sed -i '/^[[:space:]]*append/ s/$/ mitigations=off/' "$f" 2>/dev/null
+    [ "${f##*/}" = "cmdline.txt" ] && sed -i '1 s/$/ mitigations=off/' "$f" 2>/dev/null
+    reboot_needed=1
+done
+sync
+
+[ "$reboot_needed" -eq 1 ] && ( sleep 10 && sync && reboot ) >/dev/null 2>&1 &
+
+exit 0
