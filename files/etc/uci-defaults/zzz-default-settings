@@ -48,6 +48,10 @@ uci set firewall.@defaults[0].flow_offloading='1'
 uci set firewall.@defaults[0].disable_ipv6='1'
 uci commit firewall
 
+# 默认 LAN 管理地址
+uci set network.lan.ipaddr='192.168.24.1'
+uci set network.lan.netmask='255.255.255.0'
+
 # 数据包分流
 uci set network.globals.packet_steering='2'
 uci set network.globals.steering_flows='128'
