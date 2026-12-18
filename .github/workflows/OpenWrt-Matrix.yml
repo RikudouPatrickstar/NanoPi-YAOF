@@ -1,0 +1,223 @@
+name: OpenWrt-Matrix
+
+on:
+  workflow_call:
+    inputs:
+      targets:
+        description: "目标设备，多个设备用英文逗号分隔（仅支持 R2S、R4S）"
+        required: false
+        type: string
+        default: ""
+      version:
+        description: "OpenWrt 版本或系列（例如 25.12、24.10 或 latest）"
+        required: false
+        type: string
+        default: "latest"
+      yaof_ref:
+        description: "YAOF 上游分支、标签或提交（latest 表示默认分支）"
+        required: false
+        type: string
+        default: "25.12"
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "选择目标设备，多个设备用英文逗号分隔（R2S,R4S；留空表示全部）"
+        required: false
+        type: string
+        default: ""
+      version:
+        description: "OpenWrt 版本或系列（例如 25.12.6，留空表示最新 25.x）"
+        required: false
+        type: string
+        default: "latest"
+      yaof_ref:
+        description: "YAOF 上游分支、标签或提交（latest 表示默认分支）"
+        required: false
+        type: string
+        default: "25.12"
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  setup:
+    name: 解析版本与构建矩阵
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      version: ${{ steps.resolve-ver.outputs.version }}
+      yaof_ref: ${{ steps.set-matrix.outputs.yaof_ref }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+
+      - name: 解析 OpenWrt 版本
+        id: resolve-ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          req="${{ inputs.version }}"
+          default_major="25.12"
+          [ -n "$req" ] && [ "$req" != "latest" ] || req="$default_major"
+
+          versions=$(curl -fsSL --retry 3 https://downloads.openwrt.org/releases/ 2>/dev/null | \
+            grep -oE 'href="[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?/"' | \
+            sed 's/href="//;s/\///;s/"//' | sort -V || true)
+
+          if [ -z "$versions" ]; then
+            versions=$(git ls-remote --tags --refs https://github.com/openwrt/openwrt.git 2>/dev/null | awk -F'/' '{print $NF}' | sed 's/^v//' || true)
+          fi
+
+          resolved=""
+          if echo "$versions" | grep -qx "$req"; then
+            resolved="$req"
+          else
+            escaped_req="${req//./\\.}"
+            resolved=$(echo "$versions" | grep -E "^${escaped_req}\.[0-9]+" | grep -v 'rc' | sort -V | tail -n 1 || true)
+            if [ -z "$resolved" ]; then
+              resolved=$(echo "$versions" | grep -E "^${escaped_req}" | grep -v 'rc' | sort -V | tail -n 1 || true)
+            fi
+          fi
+
+          [ -n "$resolved" ] || resolved="${req:-25.12.6}"
+          echo "解析得到的 OpenWrt 版本：${resolved}"
+          echo "version=${resolved}" >> "$GITHUB_OUTPUT"
+
+      - name: 生成构建矩阵
+        id: set-matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          all_targets='[
+            {"name": "R2S", "target": "rockchip", "subtarget": "armv8", "profile": "friendlyarm_nanopi-r2s", "packages_profile": "packages.rockchip"},
+            {"name": "R4S", "target": "rockchip", "subtarget": "armv8", "profile": "friendlyarm_nanopi-r4s", "packages_profile": "packages.rockchip"}
+          ]'
+
+          inputs_targets="${{ inputs.targets }}"
+          inputs_targets=$(echo "$inputs_targets" | sed 's/，/,/g' | tr 'a-z' 'A-Z' | xargs)
+
+          if [ -z "$inputs_targets" ]; then
+            matrix=$(echo "$all_targets" | jq -c '{include: .}')
+          else
+            filtered=$(echo "$all_targets" | jq --arg targets "$inputs_targets" \
+              '[.[] | select(.name as $name | ($targets | split(",") | map(gsub(" "; "")) | index($name)))]')
+            count=$(echo "$filtered" | jq 'length')
+            if [ "$count" -eq 0 ]; then
+              echo "错误：未匹配到目标设备，仅支持 R2S、R4S，当前输入：${inputs_targets}" >&2
+              exit 1
+            fi
+            matrix=$(echo "$filtered" | jq -c '{include: .}')
+          fi
+
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          echo "yaof_ref=${{ inputs.yaof_ref || '25.12' }}" >> "$GITHUB_OUTPUT"
+          echo "构建矩阵：${matrix}"
+
+  build:
+    name: 构建 ${{ matrix.name }}（OpenWrt ${{ needs.setup.outputs.version }}）
+    needs: setup
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
+    env:
+      IB_CACHE_DIR: ${{ github.workspace }}/.cache/imagebuilder
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+
+      - name: 安装构建依赖
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential zstd curl wget jq file rsync \
+            libncurses5-dev zlib1g-dev gawk git gettext libssl-dev xsltproc
+
+      - name: 恢复 ImageBuilder 缓存
+        id: ib-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/imagebuilder/openwrt-imagebuilder-${{ needs.setup.outputs.version }}-${{ matrix.target }}-${{ matrix.subtarget }}.Linux-x86_64.tar.zst
+          key: ib-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-${{ matrix.subtarget }}-${{ needs.setup.outputs.version }}
+
+      - name: 拉取上游 YAOF 并动态替换
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-yaof.sh "${{ needs.setup.outputs.yaof_ref }}"
+          if [ -f upstream/yaof/.prepare-info ]; then
+            cat upstream/yaof/.prepare-info
+            echo "YAOF_COMMIT=$(sed -n 's/^YAOF_COMMIT=//p' upstream/yaof/.prepare-info)" >> "$GITHUB_ENV"
+          fi
+
+      - name: 缓存未命中时下载 ImageBuilder
+        if: steps.ib-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          bash upstream/yaof/scripts/download-imagebuilder.sh \
+            "${{ matrix.target }}" \
+            "${{ matrix.subtarget }}" \
+            "${{ needs.setup.outputs.version }}"
+
+      - name: 保存 ImageBuilder 缓存
+        if: steps.ib-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/imagebuilder/openwrt-imagebuilder-${{ needs.setup.outputs.version }}-${{ matrix.target }}-${{ matrix.subtarget }}.Linux-x86_64.tar.zst
+          key: ${{ steps.ib-cache.outputs.cache-primary-key }}
+
+      - name: 使用 ImageBuilder 组装固件
+        shell: bash
+        run: |
+          bash scripts/build.sh \
+            "${{ matrix.target }}" \
+            "${{ matrix.subtarget }}" \
+            "${{ matrix.profile }}" \
+            "${{ matrix.packages_profile }}" \
+            "${{ needs.setup.outputs.version }}"
+
+      - name: 上传固件到 Actions Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: NanoPi-YAOF-${{ matrix.name }}-${{ needs.setup.outputs.version }}
+          path: upstream/yaof/artifact/*.img.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 生成发布日期
+        id: date
+        shell: bash
+        run: echo "date=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: 发布到 GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        uses: ncipollo/release-action@v1
+        with:
+          name: NanoPi-YAOF ${{ matrix.name }} OpenWrt ${{ needs.setup.outputs.version }}
+          tag: NanoPi-YAOF-${{ matrix.name }}-${{ needs.setup.outputs.version }}-${{ steps.date.outputs.date }}
+          commit: ${{ github.sha }}
+          allowUpdates: true
+          replacesArtifacts: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+          artifacts: upstream/yaof/artifact/*.img.gz
+          body: |
+            - 设备：${{ matrix.name }}
+            - OpenWrt 版本：${{ needs.setup.outputs.version }}
+            - YAOF 上游引用：${{ needs.setup.outputs.yaof_ref }}
+            - YAOF 上游提交：${{ env.YAOF_COMMIT }}
+            - 构建时间：${{ steps.date.outputs.date }}
+            - 工作流运行：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  cleanup-cache:
+    name: 清理旧缓存
+    needs: build
+    if: always() && !cancelled()
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/Clean-Cache.yml

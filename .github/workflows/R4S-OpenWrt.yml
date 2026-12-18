@@ -1,0 +1,37 @@
+name: R4S-OpenWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OpenWrt 版本或系列（例如 25.12、24.10 或 latest）"
+        required: false
+        type: string
+        default: "latest"
+      yaof_ref:
+        description: "YAOF 上游分支、标签或提交（latest 表示默认分支）"
+        required: false
+        type: string
+        default: "25.12"
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'profiles/**'
+      - 'files/**'
+      - 'scripts/**'
+      - 'config/**'
+      - '.github/workflows/**'
+      - 'README.md'
+
+jobs:
+  build:
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/OpenWrt-Matrix.yml
+    with:
+      targets: "R4S"
+      version: ${{ inputs.version || 'latest' }}
+      yaof_ref: ${{ inputs.yaof_ref || '25.12' }}

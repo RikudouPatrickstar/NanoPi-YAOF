@@ -1,0 +1,27 @@
+name: 清理 ImageBuilder 缓存
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: cleanup-imagebuilder-cache
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: 保留每个平台与引用最近的一份缓存
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+
+      - name: 清理旧缓存
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const cleanup = require('./scripts/clean-cache.cjs');
+            await cleanup({ github, context, core });

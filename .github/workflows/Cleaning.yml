@@ -1,0 +1,51 @@
+name: 定期清理
+
+on:
+  schedule:
+    # 每周一北京时间 09:01 执行
+    - cron: 1 1 * * 1
+  workflow_dispatch:
+
+jobs:
+  Cleanup-Old-Caches:
+    name: 清理旧缓存
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/Clean-Cache.yml
+
+  Cleanup-Old-Releases:
+    name: 清理旧版本发布
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 仅保留最近 20 份 Release
+        uses: dev-drprasad/delete-older-releases@master
+        with:
+          keep_latest: 20
+          delete_tags: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+  Cleanup-Old-Artifacts:
+    name: 清理旧 Artifact
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 清理超过 3 天的 Artifact（保留最近 3 份）
+        uses: c-hive/gha-remove-artifacts@main
+        with:
+          age: '3 days'
+          skip-recent: 3
+        continue-on-error: true
+
+  Cleanup-Workflow-Logs:
+    name: 清理旧工作流记录
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 清理超过 3 天的工作流记录
+        uses: Mattraks/delete-workflow-runs@main
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          retain_days: 3
+        continue-on-error: true
