@@ -28,6 +28,7 @@
   - NATMap-T、Bandix、AP-Modem、ARP 绑定
   - 分区扩容、USB 网络共享（RNDIS / CDC-Ether / usbmuxd）
   - BBR / zram、PWM 风扇驱动
+  - 默认集成 `vim-fuller` 与 `dos2unix`
 - 固件文件名前缀改为 `NanoPi-YAOF`，便于与上游 YAOF 固件区分。
 - 固件默认管理地址为 `192.168.24.1`，默认关闭 IPv6。
 

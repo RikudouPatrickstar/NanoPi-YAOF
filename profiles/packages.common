@@ -38,6 +38,10 @@ luci-app-arpbind
 luci-app-ap-modem
 luci-app-vc100
 
+# 编辑与文本工具
+vim-fuller
+dos2unix
+
 # 系统与文件系统
 ethtool
 kmod-fs-f2fs
