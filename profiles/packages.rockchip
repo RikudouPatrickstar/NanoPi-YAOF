@@ -1,0 +1,5 @@
+# Rockchip 平台通用软件包清单
+# NanoPi R2S / R4S 均使用 rockchip/armv8，共用本清单。
+
+# 平台驱动
+kmod-hwmon-pwmfan
