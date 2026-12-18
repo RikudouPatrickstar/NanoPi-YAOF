@@ -23,10 +23,9 @@ luci-i18n-bandix-zh-cn
 luci-i18n-arpbind-zh-cn
 luci-i18n-ap-modem-zh-cn
 luci-i18n-partexp-zh-cn
-luci-i18n-vc100-zh-cn
 luci-i18n-samba4-zh-cn
 luci-i18n-wol-zh-cn
-luci-i18n-frpc-zh-cn
+luci-i18n-xfrpc-zh-cn
 
 # 代理与 eBPF
 luci-app-nikki
@@ -39,12 +38,11 @@ luci-app-natmapt
 luci-app-bandix
 luci-app-arpbind
 luci-app-ap-modem
-luci-app-vc100
 
 # 网络服务与工具
 luci-app-samba4
 luci-app-wol
-luci-app-frpc
+luci-app-xfrpc
 
 # 编辑与文本工具
 vim-fuller
