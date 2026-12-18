@@ -19,12 +19,14 @@
   - DDNS
   - UPnP
   - 3cat
+  - AirConnect（`luci-app-airconnect`）
+  - 文件管理（`luci-app-filemanager`）
 - 保留 YAOF 的其余特性：
   - Nikki（基于 mihomo 的透明代理）
   - FlowCone（基于 eBPF 的 FullCone NAT）
   - SQM（CAKE / FQ_Codel）
-  - NATMap-T、Bandix、AP-Modem、ARP 绑定、AirConnect
-  - 文件管理、分区扩容、USB 网络共享（RNDIS / CDC-Ether / usbmuxd）
+  - NATMap-T、Bandix、AP-Modem、ARP 绑定
+  - 分区扩容、USB 网络共享（RNDIS / CDC-Ether / usbmuxd）
   - BBR / zram、PWM 风扇驱动
 - 固件文件名前缀改为 `NanoPi-YAOF`，便于与上游 YAOF 固件区分。
 - 固件默认管理地址保持上游设置：`192.168.1.1`，默认关闭 IPv6。
