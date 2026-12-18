@@ -11,7 +11,6 @@ source "${ROOT_DIR}/config/upstream.env"
 
 REQUESTED_REF="${1:-${YAOF_REF}}"
 WORK_DIR="${YAOF_WORK_DIR:-${ROOT_DIR}/upstream/${YAOF_DIR_NAME}}"
-REMOVE_FILE="${ROOT_DIR}/config/removed-components.txt"
 
 log() {
     printf '[%s] %s\n' "$(date +'%T')" "$*"
@@ -22,9 +21,7 @@ die() {
     exit 1
 }
 
-[ -f "${REMOVE_FILE}" ] || die "找不到组件移除规则：${REMOVE_FILE}"
 command -v git >/dev/null 2>&1 || die "未找到 git，请先安装 git"
-command -v awk >/dev/null 2>&1 || die "未找到 awk，请先安装 gawk"
 
 mkdir -p "$(dirname "${WORK_DIR}")"
 
@@ -69,50 +66,6 @@ mkdir -p "${WORK_DIR}/profiles" "${WORK_DIR}/files"
 cp -af "${ROOT_DIR}/profiles/." "${WORK_DIR}/profiles/"
 cp -af "${ROOT_DIR}/files/." "${WORK_DIR}/files/"
 
-# 读取组件移除规则，忽略空行与注释。
-REMOVE_PATTERNS=()
-while IFS= read -r line; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [ -z "${line}" ] && continue
-    case "${line}" in
-        \#*) continue ;;
-    esac
-    REMOVE_PATTERNS+=("${line}")
-done < "${REMOVE_FILE}"
-
-[ "${#REMOVE_PATTERNS[@]}" -gt 0 ] || die "组件移除规则为空：${REMOVE_FILE}"
-COMBINED_PATTERN="$(IFS='|'; echo "${REMOVE_PATTERNS[*]}")"
-
-log "按规则过滤上游软件包清单 ..."
-shopt -s nullglob
-for profile in "${WORK_DIR}"/profiles/packages.*; do
-    before_count="$(wc -l < "${profile}")"
-    temp_file="$(mktemp)"
-    awk -v pattern="${COMBINED_PATTERN}" '
-        /^[[:space:]]*#/ || /^[[:space:]]*$/ { print; next }
-        tolower($0) ~ tolower(pattern) { next }
-        { print }
-    ' "${profile}" > "${temp_file}"
-    mv -f "${temp_file}" "${profile}"
-    after_count="$(wc -l < "${profile}")"
-    log "过滤 $(basename "${profile}")：移除 $((before_count - after_count)) 行"
-done
-shopt -u nullglob
-
-# 再次确认软件包清单中不包含被移除的组件。
-shopt -s nullglob
-for profile in "${WORK_DIR}"/profiles/packages.*; do
-    if awk -v pattern="${COMBINED_PATTERN}" '
-        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
-        tolower($0) ~ tolower(pattern) { found = 1; exit }
-        END { exit(found ? 0 : 1) }
-    ' "${profile}"; then
-        die "软件包清单中仍存在被移除的组件：${profile}"
-    fi
-done
-shopt -u nullglob
-
 # 动态替换固件文件名前缀，避免与上游 YAOF 固件混淆。
 BUILD_SH="${WORK_DIR}/scripts/build.sh"
 if grep -q 'out_name="YAOF-' "${BUILD_SH}"; then
@@ -121,11 +74,6 @@ if grep -q 'out_name="YAOF-' "${BUILD_SH}"; then
 else
     log "未找到固件文件名前缀，跳过替换（上游脚本可能已调整）"
 fi
-
-# 移除上游 files/ 中与被移除组件同名的配置目录。
-for name in homeproxy honk dae daeuniverse wireguard zerotier ddns upnp 3cat; do
-    rm -rf "${WORK_DIR}/files/etc/config/${name}"
-done
 
 UPSTREAM_COMMIT="$(git -C "${WORK_DIR}" rev-parse --short HEAD)"
 {

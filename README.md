@@ -4,14 +4,14 @@
 
 本项目沿用 YAOF 的项目结构（`profiles/`、`scripts/`、`files/`、`.github/workflows/`），
 但不在仓库中保存上游源码。GitHub Actions 工作流会在构建时拉取上游 YAOF 代码，
-覆盖本项目的精简配置，按规则动态移除不需要的组件，然后调用上游构建脚本组装固件。
+覆盖本项目的精简配置（`profiles/packages.*` 与 `zzz-default-settings`），然后调用上游构建脚本组装固件。
 
 > 本项目仅用于学习与个人使用，请勿用于商业用途。
 
 ## 与上游 YAOF 的差异
 
 - 仅针对 **NanoPi R2S** 与 **NanoPi R4S** 编译，不构建 X86、R2C、R3S。
-- 移除以下组件及其软件包、中文翻译和同名配置目录：
+- 移除以下组件（已从本项目 `profiles/packages.common` 中删除对应软件包及中文翻译）：
   - HomeProxy
   - Honk / dae
   - WireGuard（含 `qrencode` 二维码依赖）
@@ -41,15 +41,14 @@
 1. `R2S-OpenWrt` / `R4S-OpenWrt` 工作流手动触发或在本项目配置变更时运行。
 2. `OpenWrt-Matrix` 解析 OpenWrt 版本，并生成 R2S / R4S 构建矩阵。
 3. `scripts/prepare-yaof.sh` 克隆指定引用的上游 YAOF 到 `upstream/yaof/`。
-4. 将本项目的 `profiles/` 与 `files/` 覆盖到上游副本。
-5. 按 `config/removed-components.txt` 中的规则过滤上游所有 `profiles/packages.*` 软件包清单，
-   并删除同名组件配置目录。
-6. 动态修改上游 `scripts/build.sh` 中的固件文件名前缀为 `NanoPi-YAOF-`。
-7. `scripts/build.sh` 校验设备型号后调用上游 ImageBuilder 构建脚本组装固件。
-8. 固件上传到 Actions Artifact；手动触发或打标签时同步发布到 GitHub Releases。
+4. 用本项目的 `profiles/` 与 `files/` 覆盖上游副本；软件包清单直接在本项目维护，
+   首次开机默认设置使用本项目的 `files/etc/uci-defaults/zzz-default-settings`。
+5. 动态修改上游 `scripts/build.sh` 中的固件文件名前缀为 `NanoPi-YAOF-`。
+6. `scripts/build.sh` 校验设备型号后调用上游 ImageBuilder 构建脚本组装固件。
+7. 固件上传到 Actions Artifact；手动触发或打标签时同步发布到 GitHub Releases。
 
-即使上游 YAOF 调整了部分软件包清单，只要仍然使用 `profiles/packages.*` 结构，
-过滤规则也会在新版本上继续生效。
+本项目直接维护 `profiles/packages.*` 与 `files/etc/uci-defaults/zzz-default-settings`，
+不需要额外的组件移除配置；上游仅提供构建脚本、ImageBuilder 配置与 OpenWrt-Add 软件源。
 
 ## 项目结构
 
@@ -62,8 +61,7 @@
 │   ├── Clean-Cache.yml       # 清理旧 ImageBuilder 缓存
 │   └── Cleaning.yml          # 每周定期清理 Release / Artifact / 工作流记录
 ├── config/
-│   ├── upstream.env          # 上游仓库地址、默认引用等配置
-│   └── removed-components.txt # 需要移除的组件匹配规则
+│   └── upstream.env          # 上游仓库地址、默认引用等配置
 ├── files/
 │   └── etc/uci-defaults/zzz-default-settings  # 首次开机默认设置
 ├── profiles/
@@ -110,11 +108,10 @@ bash scripts/build.sh rockchip armv8 friendlyarm_nanopi-r4s packages.rockchip 25
 
 ## 自定义说明
 
-- **增删软件包**：编辑 `profiles/packages.common` 或 `profiles/packages.rockchip`。
-- **恢复被移除的组件**：从 `profiles/` 中添加对应软件包，并从
-  `config/removed-components.txt` 中删除相应匹配规则；同时检查 `files/` 是否需要补充配置。
-- **继续移除其他组件**：在 `config/removed-components.txt` 中追加正则规则即可，
-  准备脚本会自动过滤上游软件包清单。
+- **增删软件包**：直接编辑 `profiles/packages.common` 或 `profiles/packages.rockchip`。
+- **恢复被移除的组件**：参照上游 YAOF 的软件包清单，把对应软件包行加入 `profiles/`，
+  并按需调整 `files/` 下的默认配置。
+- **移除其他组件**：直接从 `profiles/packages.*` 中删除对应软件包行即可。
 - **调整上游来源**：修改 `config/upstream.env` 中的 `YAOF_REPO` 与 `YAOF_REF`，
   或在触发工作流时通过 `yaof_ref` 指定。建议固定到具体标签以保证构建可复现。
 - **修改默认配置**：编辑 `files/etc/uci-defaults/zzz-default-settings`。

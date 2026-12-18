@@ -1,7 +1,7 @@
 # 通用软件包清单
 # 说明：本项目只保留 NanoPi R2S / R4S 常用组件。
 # 已移除：HomeProxy、Honk / dae、WireGuard、ZeroTier、DDNS、UPnP、3cat。
-# 如需恢复某个组件，请从本文件删除对应行，并从 config/removed-components.txt 中移除匹配规则。
+# 如需恢复某个组件，可直接参照上游 YAOF 的软件包清单，把对应软件包行加入本文件。
 
 # 界面
 luci
