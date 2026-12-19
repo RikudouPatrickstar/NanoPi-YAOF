@@ -25,7 +25,6 @@ luci-i18n-ap-modem-zh-cn
 luci-i18n-partexp-zh-cn
 luci-i18n-samba4-zh-cn
 luci-i18n-wol-zh-cn
-luci-i18n-xfrpc-zh-cn
 
 # 代理与 eBPF
 luci-app-nikki
@@ -42,7 +41,6 @@ luci-app-ap-modem
 # 网络服务与工具
 luci-app-samba4
 luci-app-wol
-luci-app-xfrpc
 
 # 编辑与文本工具
 vim-fuller

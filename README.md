@@ -26,7 +26,7 @@
   - FlowCone（基于 eBPF 的 FullCone NAT）
   - SQM（CAKE / FQ_Codel）
   - NATMap-T、Bandix、AP-Modem、ARP 绑定
-  - Samba4 文件共享、网络唤醒（WOL）、xfrpc 内网穿透
+  - Samba4 文件共享、网络唤醒（WOL）
   - 分区扩容、USB 网络共享（RNDIS / CDC-Ether / usbmuxd）
   - BBR / zram、PWM 风扇驱动
   - 默认集成 `vim-fuller`、`dos2unix`、`htop`、`tree`、`unzip`
